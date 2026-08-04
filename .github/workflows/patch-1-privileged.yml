@@ -8,10 +8,10 @@ name: 'Repro: Patch (1) Privileged (holds the "robot PAT")'
 on:
   workflow_dispatch:
     inputs:
-      commit:      { type: 'string', required: false }
-      channel:     { type: 'string', required: false }
-      triggered_by:{ type: 'string', required: false }
-      environment: { type: 'string', required: false, default: 'prod' }
+      commit:       { type: 'string', required: false }
+      channel:      { type: 'string', required: false }
+      triggered_by: { type: 'string', required: false }
+      environment:  { type: 'string', required: false, default: 'prod' }
 
 jobs:
   create-patch:
