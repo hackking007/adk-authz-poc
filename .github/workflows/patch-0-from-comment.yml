@@ -44,7 +44,7 @@ jobs:
         run: |
           # In the target this is `gh pr view <n> --json mergeCommit,state`.
           # We tolerate non-PR issues so the repro is easy to drive.
-          if gh pr view "${{ github.event.issue.number }}" --json mergeCommit,state > pr_status.json 2>/dev/null; then
+          if gh pr view "${{ github.event.issue.number }}" --repo "$GITHUB_REPOSITORY" --json mergeCommit,state > pr_status.json 2>/dev/null; then
             echo "MERGE_COMMIT_SHA=$(jq -r .mergeCommit.oid pr_status.json)" >> "$GITHUB_OUTPUT"
             echo "STATE=$(jq -r .state pr_status.json)" >> "$GITHUB_OUTPUT"
           else
