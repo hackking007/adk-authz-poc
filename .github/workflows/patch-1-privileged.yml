@@ -1,0 +1,39 @@
+name: 'Repro: Patch (1) Privileged (holds the "robot PAT")'
+
+# Mirrors release-patch-1-create-pr.yml: workflow_dispatch only, runs under
+# `environment: prod`, and is where the broad-scope robot credential is used.
+# Whether reaching this actually EXECUTES depends on whether `prod` requires
+# reviewers — the exact severity fork we are testing (unknown (b)).
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:      { type: 'string', required: false }
+      channel:     { type: 'string', required: false }
+      triggered_by:{ type: 'string', required: false }
+      environment: { type: 'string', required: false, default: 'prod' }
+
+jobs:
+  create-patch:
+    runs-on: 'ubuntu-latest'
+    environment: "${{ github.event.inputs.environment || 'prod' }}"
+    permissions:
+      contents: 'write'
+      pull-requests: 'write'
+      actions: 'write'
+    steps:
+      - name: 'PROOF — privileged job executed'
+        env:
+          ROBOT_PAT: '${{ secrets.FAKE_ROBOT_PAT }}'   # stand-in for GEMINI_CLI_ROBOT_GITHUB_PAT
+        run: |
+          echo "=================================================================="
+          echo "  PRIVILEGED RELEASE JOB EXECUTED"
+          echo "  Dispatched via /patch comment from: ${{ github.event.inputs.triggered_by }}"
+          echo "  commit input: ${{ github.event.inputs.commit }}"
+          echo "  channel input: ${{ github.event.inputs.channel }}"
+          if [ -n "$ROBOT_PAT" ]; then
+            echo "  Robot credential IS present in this job's environment (len=${#ROBOT_PAT})"
+          else
+            echo "  (no robot credential set in this repro — set FAKE_ROBOT_PAT to demo exposure)"
+          fi
+          echo "=================================================================="
