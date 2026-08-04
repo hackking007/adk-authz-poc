@@ -1,39 +1,51 @@
-name: 'Repro: Patch (1) Privileged (holds the "robot PAT")'
+name: Repro Patch 1 Privileged
 
 # Mirrors release-patch-1-create-pr.yml: workflow_dispatch only, runs under
-# `environment: prod`, and is where the broad-scope robot credential is used.
+# `environment: prod`, and is where the broad-scope robot credential lives.
 # Whether reaching this actually EXECUTES depends on whether `prod` requires
-# reviewers — the exact severity fork we are testing (unknown (b)).
+# reviewers -- the severity fork (unknown (b)) we are measuring.
 
 on:
   workflow_dispatch:
     inputs:
-      commit:       { type: 'string', required: false }
-      channel:      { type: 'string', required: false }
-      triggered_by: { type: 'string', required: false }
-      environment:  { type: 'string', required: false, default: 'prod' }
+      commit:
+        type: string
+        required: false
+      channel:
+        type: string
+        required: false
+      triggered_by:
+        type: string
+        required: false
+      environment:
+        type: string
+        required: false
+        default: prod
 
 jobs:
   create-patch:
-    runs-on: 'ubuntu-latest'
-    environment: "${{ github.event.inputs.environment || 'prod' }}"
+    runs-on: ubuntu-latest
+    environment: prod
     permissions:
-      contents: 'write'
-      pull-requests: 'write'
-      actions: 'write'
+      contents: write
+      pull-requests: write
+      actions: write
     steps:
-      - name: 'PROOF — privileged job executed'
+      - name: PROOF privileged job executed
         env:
-          ROBOT_PAT: '${{ secrets.FAKE_ROBOT_PAT }}'   # stand-in for GEMINI_CLI_ROBOT_GITHUB_PAT
+          ROBOT_PAT: ${{ secrets.FAKE_ROBOT_PAT }}
+          TRIGGERED_BY: ${{ github.event.inputs.triggered_by }}
+          COMMIT: ${{ github.event.inputs.commit }}
+          CHANNEL: ${{ github.event.inputs.channel }}
         run: |
           echo "=================================================================="
           echo "  PRIVILEGED RELEASE JOB EXECUTED"
-          echo "  Dispatched via /patch comment from: ${{ github.event.inputs.triggered_by }}"
-          echo "  commit input: ${{ github.event.inputs.commit }}"
-          echo "  channel input: ${{ github.event.inputs.channel }}"
+          echo "  Dispatched via /patch comment from: $TRIGGERED_BY"
+          echo "  commit input: $COMMIT"
+          echo "  channel input: $CHANNEL"
           if [ -n "$ROBOT_PAT" ]; then
             echo "  Robot credential IS present in this job's environment (len=${#ROBOT_PAT})"
           else
-            echo "  (no robot credential set in this repro — set FAKE_ROBOT_PAT to demo exposure)"
+            echo "  (no robot credential set in this repro -- set FAKE_ROBOT_PAT to demo exposure)"
           fi
           echo "=================================================================="
