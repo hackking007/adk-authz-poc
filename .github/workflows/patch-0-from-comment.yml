@@ -1,0 +1,75 @@
+name: 'Repro: Patch (0) from Comment'
+
+# FIDELITY NOTE — this mirrors google-gemini/gemini-cli
+# .github/workflows/release-patch-0-from-comment.yml. The only structural
+# vulnerability being reproduced is: the intended authorization gate
+# (peter-evans/slash-command-dispatch, permission: write) FAILS OPEN for
+# unauthorized commenters (returns success without dispatching), and the
+# steps that actually perform the privileged workflow_dispatch do NOT
+# reference that gate's result. In the real target the downstream step is
+# additionally guarded by `STATE == 'MERGED'`, which is trivially satisfied
+# by commenting on any already-merged PR. We reproduce that faithfully by
+# pre-creating a merged PR (see setup_poc.sh) OR set REQUIRE_MERGED=false to
+# isolate the auth primitive.
+
+on:
+  issue_comment:
+    types: ['created']
+
+jobs:
+  slash-command:
+    runs-on: 'ubuntu-latest'
+    # SAME weak job gate as the target: only excludes bots, checks NOTHING
+    # about whether the commenter is authorized.
+    if: "github.event.comment.user.type == 'User' && github.event.comment.user.login != 'github-actions[bot]'"
+    permissions:
+      contents: 'write'
+      pull-requests: 'write'
+      actions: 'write'
+    steps:
+      - name: 'Slash Command Dispatch (intended gate — FAILS OPEN)'
+        id: 'slash_command'
+        uses: 'peter-evans/slash-command-dispatch@40877f718dce0101edfc7aea2b3800cc192f9ed5'
+        with:
+          token: '${{ secrets.GITHUB_TOKEN }}'
+          commands: 'patch'
+          permission: 'write'
+          issue-type: 'pull-request'
+
+      - name: 'Get PR Status (NOT gated on authorization)'
+        id: 'pr_status'
+        if: "startsWith(github.event.comment.body, '/patch')"
+        env:
+          GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}'
+        run: |
+          # In the target this is `gh pr view <n> --json mergeCommit,state`.
+          # We tolerate non-PR issues so the repro is easy to drive.
+          if gh pr view "${{ github.event.issue.number }}" --json mergeCommit,state > pr_status.json 2>/dev/null; then
+            echo "MERGE_COMMIT_SHA=$(jq -r .mergeCommit.oid pr_status.json)" >> "$GITHUB_OUTPUT"
+            echo "STATE=$(jq -r .state pr_status.json)" >> "$GITHUB_OUTPUT"
+          else
+            echo "STATE=NOTAPR" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 'Dispatch if Merged (privileged — reached by unauthorized user)'
+        # Target condition: STATE == 'MERGED'. Set REQUIRE_MERGED repo var to
+        # 'false' to isolate the auth primitive on a plain issue comment.
+        if: "steps.pr_status.outputs.STATE == 'MERGED' || vars.REQUIRE_MERGED == 'false'"
+        id: 'dispatch_patch'
+        uses: 'actions/github-script@00f12e3e20659f42342b1c0226afda7f7c042325'
+        with:
+          github-token: '${{ secrets.GITHUB_TOKEN }}'
+          script: |
+            const resp = await github.rest.actions.createWorkflowDispatch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'patch-1-privileged.yml',
+              ref: 'main',
+              inputs: {
+                commit: '${{ steps.pr_status.outputs.MERGE_COMMIT_SHA }}',
+                channel: 'stable',
+                triggered_by: '${{ github.event.comment.user.login }}',
+                environment: 'prod'
+              }
+            });
+            core.info('Privileged workflow dispatched by: ${{ github.event.comment.user.login }}');
